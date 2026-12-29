@@ -1,0 +1,111 @@
+@import "theme.css";
+
+body {
+  background: var(--page);
+  font-size: 15px;
+}
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 56px 28px;
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 30px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+p {
+  max-width: 60ch;
+  margin-top: 12px;
+  color: var(--soft);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+li time,
+li .status {
+  flex: none;
+  width: 48px;
+  color: var(--soft);
+}
+
+li .status {
+  width: 130px;
+}
+
+.link {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.link small {
+  margin-left: 10px;
+  color: var(--soft);
+}
+
+.plain,
+.main {
+  padding: 8px 18px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+
+.plain {
+  border: 1px solid var(--rule);
+}
+
+.plain:hover {
+  background: var(--field);
+}
+
+.main {
+  margin-top: 26px;
+  padding: 11px 26px;
+  border-radius: 24px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.main:disabled {
+  opacity: 0.6;
+}

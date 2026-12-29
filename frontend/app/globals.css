@@ -1,0 +1,125 @@
+@import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk";
+
+/* Plain on purpose: the search is what counts. One color marks what can be clicked. */
+:root {
+  color-scheme: light;
+  --plate: #ffffff;
+  --glass: #f2f4f8;
+  --tint: #ecebfb;
+  --emulsion: #1c1f26;
+  --faded: #59616e;
+  --rule: #d9dee6;
+  --ink: #3a2fc2;
+  --on-ink: #ffffff;
+  --rise: #0a6638;
+  --fall: #a81e38;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --plate: #1a1d23;
+    --glass: #282d36;
+    --tint: #2f3153;
+    --emulsion: #e7eaf0;
+    --faded: #a5aebc;
+    --rule: #3b424e;
+    --ink: #b0b7ff;
+    --on-ink: #1a1d23;
+    --rise: #86dba8;
+    --fall: #ffa3b0;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plate: #1a1d23;
+  --glass: #282d36;
+  --tint: #2f3153;
+  --emulsion: #e7eaf0;
+  --faded: #a5aebc;
+  --rule: #3b424e;
+  --ink: #b0b7ff;
+  --on-ink: #1a1d23;
+  --rise: #86dba8;
+  --fall: #ffa3b0;
+}
+
+@theme inline {
+  --color-plate: var(--plate);
+  --color-glass: var(--glass);
+  --color-tint: var(--tint);
+  --color-emulsion: var(--emulsion);
+  --color-faded: var(--faded);
+  --color-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
+  --color-rise: var(--rise);
+  --color-fall: var(--fall);
+  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--plate);
+    color: var(--emulsion);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  button,
+  select {
+    cursor: pointer;
+  }
+
+  /* Words that match the search. */
+  mark {
+    background: none;
+    color: inherit;
+    font-weight: 700;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+/* Which label the theme button shows. */
+.when-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .when-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .when-dark {
+    display: inline;
+  }
+}
+
+:root[data-theme="dark"] .when-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .when-dark {
+  display: inline;
+}
+
+/* The chart shrinks on a phone, and its text must not. The unit is that of the drawing. */
+.chart-text {
+  fill: var(--faded);
+  font-size: 13px;
+}
+
+@media (max-width: 40rem) {
+  .chart-text {
+    font-size: 25px;
+  }
+}

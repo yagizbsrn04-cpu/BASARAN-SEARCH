@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: nova
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: nova_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U nova"
+          --health-interval 2s
+          --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-retries 30
+      opensearch:
+        image: opensearchproject/opensearch:3.5.0
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: "true"
+          DISABLE_INSTALL_DEMO_CONFIG: "true"
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ["9200:9200"]
+        options: >-
+          --health-cmd "curl -fs http://127.0.0.1:9200/_cluster/health"
+          --health-interval 3s
+          --health-retries 60
+    env:
+      NOVA_TEST_OPENSEARCH_URL: http://127.0.0.1:9200
+      NOVA_TEST_DATABASE_URL: postgresql+asyncpg://nova:ci-only@127.0.0.1:5432/nova_test
+      NOVA_TEST_REDIS_URL: redis://127.0.0.1:6379/15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest
+
+  site:
+    name: Site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+      NOVA_DATABASE_URL: postgresql+asyncpg://nova:ci-only@127.0.0.1:5432/nova_test
+      NOVA_REDIS_URL: redis://127.0.0.1:6379/0
+      NOVA_OPENSEARCH_URL: http://127.0.0.1:9200
+      NOVA_RATE_LIMIT_PER_SECOND: 500
+      NOVA_RATE_LIMIT_BURST: 5000
+      NOVA_WIKIMEDIA_IMAGES: "false"  # the tests must not depend on another site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Fill and start the API
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run alembic upgrade head
+          uv run python demo/seed.py
+          nohup uv run novasearch serve > /tmp/api.log 2>&1 &
+      - name: Browser tests
+        working-directory: frontend
+        run: |
+          cp -r .next/static .next/standalone/.next/
+          PORT=3000 HOSTNAME=127.0.0.1 nohup node .next/standalone/server.js > /tmp/web.log 2>&1 &
+          npx playwright install --with-deps chromium
+          sleep 6  # the index refreshes every 5 seconds
+          npx playwright test
+      - name: Windows app tests
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          # GitHub's Ubuntu blocks the user namespaces that the Chromium sandbox needs
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run npm run e2e
+      - if: failure()
+        run: cat /tmp/api.log /tmp/web.log
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BasaranSearch-Setup
+          path: desktop/dist/BasaranSearch-Setup.exe
+
+  stack:
+    name: Clean-clone start
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: make up
+      - name: The API is ready and the admin route is protected
+        run: |
+          curl --fail --silent --show-error localhost:8000/health/ready | tee ready.json
+          grep -q '"status":"ready"' ready.json
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' localhost:8000/api/v1/admin/stats)
+          test "$code" = 401
+      - name: The crawler and indexer make a real page searchable
+        env:
+          NOVA_CRAWLER_CONTACT: https://github.com/${{ github.repository }}
+        run: |
+          docker compose run --rm crawler novasearch seed https://example.com/
+          docker compose run --rm crawler novasearch crawl --until-idle
+          docker compose run --rm indexer novasearch index --until-idle
+          for _ in $(seq 10); do  # the index refreshes every 5 seconds
+            docker compose run --rm indexer novasearch search example domain | tee found.txt
+            grep -q 'https://example.com/' found.txt &&
+              curl --fail --silent 'localhost:3000/search?q=example' | grep -q 'example.com' && exit 0
+            sleep 2
+          done
+          exit 1
+      - name: Prometheus scrapes the API
+        run: |
+          docker compose --profile observability up --detach
+          for _ in $(seq 30); do
+            curl --silent 'localhost:9090/api/v1/query?query=up' | grep -q '"1"\]' && exit 0
+            sleep 2
+          done
+          exit 1
+      - if: failure()
+        run: docker compose --profile observability logs

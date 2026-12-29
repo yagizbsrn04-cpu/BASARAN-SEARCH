@@ -1,0 +1,164 @@
+# Local stack. Run scripts/init-env.sh first: it creates .env with random secrets.
+# Only the site, the API, Prometheus and Grafana publish ports, and only on this machine.
+name: novasearch
+
+x-backend: &backend
+  build: ./backend
+  image: novasearch-backend
+  environment: &backend-env
+    NOVA_ENVIRONMENT: production
+    NOVA_DATABASE_URL: postgresql+asyncpg://nova:${POSTGRES_PASSWORD:?run scripts/init-env.sh first}@postgres:5432/novasearch
+    NOVA_REDIS_URL: redis://redis:6379/0
+    NOVA_OPENSEARCH_URL: http://opensearch:9200
+    NOVA_ADMIN_KEY_SHA256: ${NOVA_ADMIN_KEY_SHA256:?run scripts/init-env.sh first}
+    NOVA_LOG_LEVEL: ${NOVA_LOG_LEVEL:-INFO}
+    NOVA_METRICS_PORT: 9100
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: nova
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
+      POSTGRES_DB: novasearch
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    networks: [default, crawl]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U nova -d novasearch"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # A cache and rate-limit store only: nothing here must survive a restart.
+    command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  opensearch:
+    image: opensearchproject/opensearch:3.5.0
+    # No password: it publishes no port, and the crawler is not on its network.
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: ${OPENSEARCH_JAVA_OPTS:--Xms512m -Xmx512m}
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    volumes: ["opensearch-data:/usr/share/opensearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      # Take visitor addresses from the web container. The API port is open to this machine only.
+      FORWARDED_ALLOW_IPS: "*"
+      # Image search tells Wikimedia who is asking, and sends it the words.
+      NOVA_CRAWLER_CONTACT: ${NOVA_CRAWLER_CONTACT:-}
+      NOVA_WIKIMEDIA_IMAGES: ${NOVA_WIKIMEDIA_IMAGES:-true}
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      opensearch: { condition: service_healthy }
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    image: novasearch-web
+    environment:
+      API_URL: http://api:8000
+    ports: ["127.0.0.1:3000:3000"]
+    read_only: true
+    tmpfs: [/app/.next/cache]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  indexer:
+    <<: *backend
+    command: ["novasearch", "index"]
+    healthcheck: { disable: true }
+    stop_grace_period: 30s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      opensearch: { condition: service_healthy }
+    restart: unless-stopped
+
+  markets:
+    <<: *backend
+    command: ["novasearch", "markets"]
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  # Start with: docker compose --profile crawl up -d --scale crawler=2
+  # Strangers choose what it fetches, so it can reach PostgreSQL but not the other services.
+  crawler:
+    <<: *backend
+    profiles: [crawl]
+    command: ["novasearch", "crawl"]
+    environment:
+      <<: *backend-env
+      NOVA_CRAWLER_CONTACT: ${NOVA_CRAWLER_CONTACT:-}
+      NOVA_CRAWLER_SCOPE: ${NOVA_CRAWLER_SCOPE:-seeded}
+    networks: [crawl]
+    healthcheck: { disable: true }
+    stop_grace_period: 40s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.1.0
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    networks: [default, crawl]
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run scripts/init-env.sh first}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on: [prometheus]
+
+networks:
+  crawl:
+
+volumes:
+  postgres-data:
+  opensearch-data:
+  prometheus-data:
+  grafana-data:

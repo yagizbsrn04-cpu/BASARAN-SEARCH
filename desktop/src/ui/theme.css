@@ -1,0 +1,35 @@
+:root {
+  color-scheme: light dark;
+  --frame: light-dark(#e4e7ee, #12141a);
+  --page: light-dark(#ffffff, #1a1d23);
+  --field: light-dark(#eef0f5, #282d36);
+  --hover: light-dark(rgb(28 31 38 / 0.09), rgb(231 234 240 / 0.12));
+  --text: light-dark(#1c1f26, #e7eaf0);
+  --soft: light-dark(#59616e, #a5aebc);
+  --rule: light-dark(#d9dee6, #3b424e);
+  --accent: light-dark(#3a2fc2, #b0b7ff);
+  --on-accent: light-dark(#ffffff, #1a1d23);
+  font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

@@ -1,0 +1,253 @@
+@import "theme.css";
+
+body {
+  background: var(--page);
+  overflow: hidden;
+  user-select: none;
+}
+
+svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dots {
+  stroke-width: 2.6;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.icon:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.icon:disabled {
+  opacity: 0.35;
+}
+
+/* The empty part of the strip moves the window. The system draws its buttons on the right. */
+#strip {
+  display: flex;
+  align-items: flex-end;
+  height: 42px;
+  padding: 0 calc(100vw - env(titlebar-area-width, calc(100vw - 140px)) + 28px) 0 8px;
+  background: var(--frame);
+  -webkit-app-region: drag;
+}
+
+#tabs {
+  display: flex;
+  min-width: 0;
+}
+
+#new-tab {
+  width: 30px;
+  height: 30px;
+  margin: 0 0 3px 6px;
+  -webkit-app-region: no-drag;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 1 auto;
+  width: 232px;
+  min-width: 44px;
+  height: 35px;
+  padding: 0 7px 0 13px;
+  border-radius: 10px 10px 0 0;
+  -webkit-app-region: no-drag;
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--page);
+}
+
+.tab.private {
+  color: light-dark(#5b2a86, #d9b8ff);
+}
+
+.tab .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+
+.tab img,
+.tab .blank,
+.tab .spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.tab .blank {
+  border: 2.5px solid var(--accent);
+  border-radius: 50%;
+}
+
+.tab .spinner {
+  border: 2px solid var(--rule);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab .spinner {
+    animation-duration: 4s;
+  }
+}
+
+.tab .close {
+  width: 20px;
+  height: 20px;
+}
+
+.tab .close svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tab.dragging {
+  opacity: 0.5;
+}
+
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 48px;
+  padding: 0 8px;
+}
+
+#address-form {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0 6px;
+  padding: 0 3px 0 16px;
+  border-radius: 18px;
+  background: var(--field);
+}
+
+#address-form:focus-within {
+  background: var(--page);
+  outline: 2px solid var(--accent);
+}
+
+#address {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+#address::placeholder {
+  color: var(--soft);
+}
+
+#private {
+  margin: 0 10px 0 -9px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: light-dark(#5b2a86, #d9b8ff);
+  color: light-dark(#ffffff, #1a1d23);
+  white-space: nowrap;
+}
+
+#star.on svg {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+#downloads.busy {
+  color: var(--accent);
+}
+
+body:not(.loading) .when-loading,
+body.loading .when-idle {
+  display: none;
+}
+
+#bookmarks {
+  display: flex;
+  gap: 2px;
+  height: 36px;
+  padding: 0 10px 6px;
+  overflow: hidden;
+}
+
+#bookmarks button {
+  flex: 0 1 auto;
+  max-width: 180px;
+  padding: 0 11px;
+  border-radius: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#bookmarks button:hover {
+  background: var(--hover);
+}
+
+#find {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 44px;
+  padding: 0 12px;
+  border-top: 1px solid var(--rule);
+}
+
+#find input {
+  width: 260px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 15px;
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+}
+
+#find-count {
+  min-width: 58px;
+  text-align: center;
+  color: var(--soft);
+}
